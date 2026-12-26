@@ -598,11 +598,11 @@ def _outline_path(modules, border: int) -> str:
     every side of a module which has dark on one side and light on the other,
     then follows them around, each exactly once, until none are left.
 
-    Where two dark modules touch only at a corner, four of these sides meet and
-    the outline runs straight on, crossing itself. The even-odd fill rule
-    draws that correctly whichever way round each loop goes, since a point is
-    inside the shape when there is an odd number of lines between it and the
-    outside.
+    Every line has its dark module on the right, so the loop around a hole runs
+    the other way round to the outline of the dark area. Where two dark modules
+    touch only at a corner, four of these sides meet and the outline turns left,
+    from one module to the other. The non-zero and the even-odd fill rules
+    therefore draw the same picture, also if the path data is reused elsewhere.
     """
     width = len(modules[0])
     height = len(modules)
@@ -651,19 +651,23 @@ def _outline_path(modules, border: int) -> str:
         y, x = divmod(corner, stride)
         path.append(f"m{x - last_x} {y - last_y}")
         last_x, last_y = x, y
-        way = 0
-        length = 0
+        # Along the top of a dark module, or down the left side of a hole.
+        way = 0 if modules[y][x] else 1
+        pop(corner * 2 + taken[way])
+        corner += steps[way]
+        length = 1
         while True:
-            # Straight on where possible, otherwise turn right or left.
+            # Turn where possible, which only leaves a choice where modules
+            # touch at a corner.
             here = corner * 2
-            if pop(here + taken[way], False):
+            if pop(here + taken[left[way]], False):
+                turn = left[way]
+            elif pop(here + taken[right[way]], False):
+                turn = right[way]
+            elif pop(here + taken[way], False):
                 corner += steps[way]
                 length += 1
                 continue
-            if pop(here + taken[right[way]], False):
-                turn = right[way]
-            elif pop(here + taken[left[way]], False):
-                turn = left[way]
             else:
                 # Back at the start: "z" draws the last line.
                 path.append("z")
@@ -741,7 +745,7 @@ class SvgPathImage(SvgImage):
                 eye_modules, modules = self._split_eyes()
                 eyes = _outline_path(eye_modules, self.border)
             attrib["d"] = _outline_path(modules, self.border)
-            # The outlines cross where modules touch at a corner.
+            # Both fill rules draw the outlines the same.
             attrib["fill-rule"] = "evenodd"
             # They are in modules, which keeps the numbers short.
             if self.box_size != 1:
